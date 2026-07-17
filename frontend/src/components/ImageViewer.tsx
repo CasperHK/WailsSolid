@@ -88,6 +88,8 @@ const ImageViewer: Component<ImageViewerProps> = (props) => {
 
   const [selectedPath, setSelectedPath] = createSignal<string | null>(null);
   const [selectedDataUri] = createResource(selectedPath, ReadImageAsBase64);
+  const [displayedDataUri, setDisplayedDataUri] = createSignal<string | null>(null);
+  const [displayedItem, setDisplayedItem] = createSignal<TimelinePhotoItem | null>(null);
 
   createEffect(() => {
     const list = photoItems();
@@ -111,6 +113,21 @@ const ImageViewer: Component<ImageViewerProps> = (props) => {
       return null;
     }
     return photoItems().find((item) => item.path === path) ?? null;
+  });
+
+  createEffect(() => {
+    const item = selectedItem();
+    if (!item) {
+      setDisplayedDataUri(null);
+      setDisplayedItem(null);
+      return;
+    }
+
+    const uri = selectedDataUri();
+    if (uri) {
+      setDisplayedDataUri(uri);
+      setDisplayedItem(item);
+    }
   });
 
   return (
@@ -147,33 +164,40 @@ const ImageViewer: Component<ImageViewerProps> = (props) => {
           </p>
         </Show>
 
-        <Show when={!images.loading && !images.error && selectedItem()} keyed>
+        <Show when={!images.loading && !images.error && displayedItem()}>
           {(item) => (
             <div class="stage-image-wrap">
+              <Show when={displayedDataUri()}>
+                <img
+                  class="stage-image"
+                  src={displayedDataUri()!}
+                  alt={item().fileName}
+                  draggable="false"
+                />
+              </Show>
+
               <Show when={selectedDataUri.loading}>
-                <p class="hint-message">Loading selected photo...</p>
+                <div class="stage-loading-overlay" aria-live="polite">
+                  <p class="stage-loading-text">Loading selected photo...</p>
+                </div>
               </Show>
 
               <Show when={selectedDataUri.error}>
-                <p class="error-message">
+                <p class="error-message stage-inline-error">
                   Could not load selected photo: {String((selectedDataUri.error as Error)?.message ?? selectedDataUri.error)}
                 </p>
               </Show>
 
-              <Show when={!selectedDataUri.loading && !selectedDataUri.error && selectedDataUri()}>
-                <img
-                  class="stage-image"
-                  src={selectedDataUri()!}
-                  alt={item.fileName}
-                  draggable="false"
-                />
-                <div class="stage-caption">
-                  <span>{item.fileName}</span>
-                  <span>{item.timeLabel}</span>
-                </div>
-              </Show>
+              <div class="stage-caption">
+                <span>{item().fileName}</span>
+                <span>{item().timeLabel}</span>
+              </div>
             </div>
           )}
+        </Show>
+
+        <Show when={!images.loading && !images.error && !displayedItem() && selectedItem()}>
+          <p class="hint-message">Loading selected photo...</p>
         </Show>
       </section>
 

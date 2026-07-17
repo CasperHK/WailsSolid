@@ -103,21 +103,24 @@ const TimelineBar: Component<TimelineBarProps> = (props) => {
     }
   };
 
-  const handleSelect = (path: string) => {
-    if (didDrag) {
-      return;
-    }
-
-    props.onSelect(path);
-
+  const scrollActiveIntoView = (behavior: ScrollBehavior) => {
     if (!timelineRail) {
       return;
     }
 
     queueMicrotask(() => {
       const activeEl = timelineRail?.querySelector<HTMLButtonElement>('button.timeline-tile.is-active');
-      activeEl?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      activeEl?.scrollIntoView({ behavior, inline: 'center', block: 'nearest' });
     });
+  };
+
+  const handleSelect = (path: string, behavior: ScrollBehavior = 'smooth') => {
+    if (didDrag) {
+      return;
+    }
+
+    props.onSelect(path);
+    scrollActiveIntoView(behavior);
   };
 
   const handleTimelineKeyDown = (event: KeyboardEvent & { currentTarget: HTMLDivElement }) => {
@@ -136,7 +139,7 @@ const TimelineBar: Component<TimelineBarProps> = (props) => {
     const baseIndex = currentIndex >= 0 ? currentIndex : 0;
     const offset = event.key === 'ArrowRight' ? 1 : -1;
     const nextIndex = Math.min(Math.max(baseIndex + offset, 0), list.length - 1);
-    handleSelect(list[nextIndex].path);
+    handleSelect(list[nextIndex].path, 'auto');
   };
 
   return (
