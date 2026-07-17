@@ -15,6 +15,7 @@ import {
 interface ImageViewerProps {
   stationCode: string;
   captureDate: string;
+  isAuthenticated: boolean;
 }
 
 interface PhotoItem {
@@ -98,7 +99,7 @@ const ImageViewer: Component<ImageViewerProps> = (props) => {
   );
 
   const [images] = createResource(sourceDirectory, (dir) => {
-    if (!dir) {
+    if (!props.isAuthenticated || !dir) {
       return [] as string[];
     }
     return ListImages(dir);
@@ -253,7 +254,11 @@ const ImageViewer: Component<ImageViewerProps> = (props) => {
       </Show>
 
       <section class="viewer-stage" aria-live="polite">
-        <Show when={!props.stationCode && !images.loading && !images.error}>
+        <Show when={!props.isAuthenticated && !images.loading}>
+          <p class="hint-message">Sign in to NAS to load station folders and photos.</p>
+        </Show>
+
+        <Show when={props.isAuthenticated && !props.stationCode && !images.loading && !images.error}>
           <p class="hint-message">No station folder found for this date. Choose another date.</p>
         </Show>
 
@@ -261,7 +266,7 @@ const ImageViewer: Component<ImageViewerProps> = (props) => {
           <p class="hint-message">Loading photos from NAS...</p>
         </Show>
 
-        <Show when={!!props.stationCode && !images.loading && !images.error && photoItems().length === 0}>
+        <Show when={props.isAuthenticated && !!props.stationCode && !images.loading && !images.error && photoItems().length === 0}>
           <p class="empty-message">
             No photos found for station {props.stationCode} on {toDirectoryDate(props.captureDate)}.
           </p>
