@@ -30,7 +30,7 @@ Navigate to the frontend folder, remove the default template, and initialize Rsb
 ```bash
 cd frontend
 rm -rf *
-npm create rsbuild@latest .
+pnpm create rsbuild@latest .
 # Follow prompts: Select 'Solid' framework, 'TypeScript' (recommended)
 
 ```
@@ -43,9 +43,9 @@ Ensure your `wails.json` points to the correct build output. Rsbuild defaults to
 {
   "name": "my-solid-app",
   "frontend": {
-    "install": "npm install",
-    "build": "npm run build",
-    "dev": "npm run dev"
+    "install": "pnpm install",
+    "build": "pnpm build",
+    "dev": "pnpm dev"
   }
 }
 

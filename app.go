@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // App holds application state and exposes methods to the frontend via Wails.
@@ -46,6 +49,72 @@ var imageMIMETypes = map[string]string{
 	".png":  "image/png",
 	".webp": "image/webp",
 	".gif":  "image/gif",
+}
+
+const nasRootPath = `\\netcam2\webcam_photo`
+
+var stationNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+func buildDailyFolderPath(captureDate string) (string, error) {
+	parsedDate, err := time.Parse("2006-01-02", captureDate)
+	if err != nil {
+		return "", fmt.Errorf("invalid date %q, expected YYYY-MM-DD", captureDate)
+	}
+
+	year := parsedDate.Year()
+	month := int(parsedDate.Month())
+	day := parsedDate.Day()
+
+	yearFolder := fmt.Sprintf("%04d", year)
+	monthlyFolder := fmt.Sprintf("image%02d%02d", year%100, month)
+	dateFolder := fmt.Sprintf("%04d%02d%02d", year, month, day)
+
+	return filepath.Join(nasRootPath, yearFolder, monthlyFolder, dateFolder), nil
+}
+
+// ListStationFolders scans station directories for a given capture date.
+//
+// It reads from the canonical daily folder:
+// \\netcam2\webcam_photo\{Year}\image{YY}{MM}\{YYYYMMDD}
+//
+// Missing daily folders return an empty list so the frontend can show
+// a placeholder state without hard failures.
+func (a *App) ListStationFolders(captureDate string) ([]string, error) {
+	dailyFolder, err := buildDailyFolderPath(captureDate)
+	if err != nil {
+		return nil, err
+	}
+
+	entries, err := os.ReadDir(dailyFolder)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []string{}, nil
+		}
+		return nil, fmt.Errorf("cannot read station folder %q: %w", dailyFolder, err)
+	}
+
+	stations := make([]string, 0, len(entries))
+	seen := make(map[string]bool, len(entries))
+
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+
+		stationName := strings.ToUpper(strings.TrimSpace(entry.Name()))
+		if stationName == "" || !stationNamePattern.MatchString(stationName) {
+			continue
+		}
+		if seen[stationName] {
+			continue
+		}
+
+		seen[stationName] = true
+		stations = append(stations, stationName)
+	}
+
+	sort.Strings(stations)
+	return stations, nil
 }
 
 // ListImages scans dir for image files and returns their absolute paths.
