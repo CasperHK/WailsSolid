@@ -68,7 +68,7 @@ var imageMIMETypes = map[string]string{
 	".gif":  "image/gif",
 }
 
-const nasRootPath = `\\netcam2\webcam_photo`
+const nasRootPath = `\\example\photos`
 
 var stationNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
