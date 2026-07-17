@@ -34,7 +34,7 @@ const TimelineTile: Component<TimelineTileProps> = (props) => {
       onClick={() => props.onSelect(props.item.path)}
       title={props.item.path}
       aria-current={props.active ? 'true' : 'false'}
-      disabled={thumb.loading}
+      aria-busy={thumb.loading ? 'true' : 'false'}
     >
       <div class="timeline-thumb">
         <Show when={thumb.loading}>
@@ -53,15 +53,23 @@ const TimelineTile: Component<TimelineTileProps> = (props) => {
 };
 
 const TimelineBar: Component<TimelineBarProps> = (props) => {
+  const WHEEL_SWITCH_INTERVAL_MS = 75;
   let timelineRail: HTMLDivElement | undefined;
   let dragPointerId: number | null = null;
   let dragStartX = 0;
   let dragStartScroll = 0;
   let didDrag = false;
+  let lastWheelSwitchAt = 0;
   const [isDragging, setIsDragging] = createSignal(false);
 
   const handleRailPointerDown = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
     if (event.button !== 0) {
+      return;
+    }
+
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button.timeline-tile')) {
+      // Keep tile click behavior reliable by skipping drag capture for direct tile clicks.
       return;
     }
 
@@ -142,6 +150,39 @@ const TimelineBar: Component<TimelineBarProps> = (props) => {
     handleSelect(list[nextIndex].path, 'auto');
   };
 
+  const handleTimelineWheel = (event: WheelEvent & { currentTarget: HTMLDivElement }) => {
+    const list = props.items;
+    if (list.length === 0) {
+      return;
+    }
+
+    const dominantDelta = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+      ? event.deltaX
+      : event.deltaY;
+
+    if (dominantDelta === 0) {
+      return;
+    }
+
+    event.preventDefault();
+    event.currentTarget.scrollLeft += dominantDelta;
+
+    const now = Date.now();
+    if (now - lastWheelSwitchAt < WHEEL_SWITCH_INTERVAL_MS) {
+      return;
+    }
+
+    const direction = dominantDelta > 0 ? 1 : -1;
+    const currentIndex = list.findIndex((item) => item.path === props.selectedPath);
+    const baseIndex = currentIndex >= 0 ? currentIndex : 0;
+    const nextIndex = Math.min(Math.max(baseIndex + direction, 0), list.length - 1);
+
+    if (nextIndex !== baseIndex) {
+      lastWheelSwitchAt = now;
+      handleSelect(list[nextIndex].path, 'auto');
+    }
+  };
+
   return (
     <section class="timeline-section" aria-label="Photo timeline">
       <div class="timeline-header">
@@ -159,6 +200,7 @@ const TimelineBar: Component<TimelineBarProps> = (props) => {
           onPointerUp={finishDrag}
           onPointerCancel={finishDrag}
           onKeyDown={handleTimelineKeyDown}
+          onWheel={handleTimelineWheel}
         >
           <For each={props.items}>
             {(item) => (
