@@ -1,6 +1,5 @@
 import {
   type Component,
-  For,
   Show,
   createEffect,
   createMemo,
@@ -11,6 +10,7 @@ import {
   ListImages,
   ReadImageAsBase64,
 } from '../../wailsjs/go/main/App';
+import TimelineBar, { type TimelinePhotoItem } from './TimelineBar';
 
 interface ImageViewerProps {
   stationCode: string;
@@ -18,24 +18,12 @@ interface ImageViewerProps {
   isAuthenticated: boolean;
 }
 
-interface PhotoItem {
-  path: string;
-  fileName: string;
-  timeLabel: string;
-}
-
-interface TimelineTileProps {
-  item: PhotoItem;
-  active: boolean;
-  onSelect: (path: string) => void;
-}
-
 const NAS_ROOT = '\\\\netcam2\\webcam_photo';
 
 const getFileName = (path: string): string =>
   path.split(/[\\/]/).pop() ?? path;
 
-const toDirectoryDate = (captureDate: string): string => captureDate.replaceAll('-', '');
+const toDirectoryDate = (captureDate: string): string => captureDate.split('-').join('');
 
 const buildPhotoDirectoryPath = (captureDate: string, stationCode: string): string | null => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(captureDate)) {
@@ -66,33 +54,6 @@ const toTimeLabel = (fileName: string): string => {
   return `${hours}:${minutes}`;
 };
 
-const TimelineTile: Component<TimelineTileProps> = (props) => {
-  const [thumb] = createResource(() => props.item.path, ReadImageAsBase64);
-
-  return (
-    <button
-      class={`timeline-tile${props.active ? ' is-active' : ''}`}
-      onClick={() => props.onSelect(props.item.path)}
-      title={props.item.path}
-      aria-current={props.active ? 'true' : 'false'}
-      disabled={thumb.loading}
-    >
-      <div class="timeline-thumb">
-        <Show when={thumb.loading}>
-          <span class="timeline-thumb-placeholder">...</span>
-        </Show>
-        <Show when={thumb.error}>
-          <span class="timeline-thumb-error">Failed</span>
-        </Show>
-        <Show when={!thumb.loading && !thumb.error && thumb()}>
-          <img src={thumb()!} alt={props.item.fileName} draggable="false" />
-        </Show>
-      </div>
-      <span class="timeline-time">{props.item.timeLabel}</span>
-    </button>
-  );
-};
-
 const ImageViewer: Component<ImageViewerProps> = (props) => {
   const sourceDirectory = createMemo(() =>
     buildPhotoDirectoryPath(props.captureDate, props.stationCode),
@@ -105,7 +66,7 @@ const ImageViewer: Component<ImageViewerProps> = (props) => {
     return ListImages(dir);
   });
 
-  const photoItems = createMemo<PhotoItem[]>(() => {
+  const photoItems = createMemo<TimelinePhotoItem[]>(() => {
     const sorted = [...(images() ?? [])].sort((left, right) => {
       const leftName = getFileName(left);
       const rightName = getFileName(right);
@@ -151,92 +112,6 @@ const ImageViewer: Component<ImageViewerProps> = (props) => {
     }
     return photoItems().find((item) => item.path === path) ?? null;
   });
-
-  let timelineRail: HTMLDivElement | undefined;
-  let dragPointerId: number | null = null;
-  let dragStartX = 0;
-  let dragStartScroll = 0;
-  let didDrag = false;
-  const [isDragging, setIsDragging] = createSignal(false);
-
-  const handleRailPointerDown = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
-    if (event.button !== 0) {
-      return;
-    }
-
-    dragPointerId = event.pointerId;
-    dragStartX = event.clientX;
-    dragStartScroll = event.currentTarget.scrollLeft;
-    didDrag = false;
-    setIsDragging(true);
-
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const handleRailPointerMove = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
-    if (dragPointerId === null || dragPointerId !== event.pointerId) {
-      return;
-    }
-
-    const deltaX = event.clientX - dragStartX;
-    if (Math.abs(deltaX) > 6) {
-      didDrag = true;
-    }
-
-    event.currentTarget.scrollLeft = dragStartScroll - deltaX;
-  };
-
-  const finishDrag = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
-    if (dragPointerId === null || dragPointerId !== event.pointerId) {
-      return;
-    }
-
-    event.currentTarget.releasePointerCapture(event.pointerId);
-    dragPointerId = null;
-    setIsDragging(false);
-
-    if (didDrag) {
-      setTimeout(() => {
-        didDrag = false;
-      }, 0);
-    }
-  };
-
-  const handleSelect = (path: string) => {
-    if (didDrag) {
-      return;
-    }
-
-    setSelectedPath(path);
-
-    if (!timelineRail) {
-      return;
-    }
-
-    queueMicrotask(() => {
-      const activeEl = timelineRail?.querySelector<HTMLButtonElement>('button.timeline-tile.is-active');
-      activeEl?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    });
-  };
-
-  const handleTimelineKeyDown = (event: KeyboardEvent & { currentTarget: HTMLDivElement }) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
-      return;
-    }
-
-    event.preventDefault();
-
-    const list = photoItems();
-    if (list.length === 0) {
-      return;
-    }
-
-    const currentIndex = list.findIndex((item) => item.path === selectedPath());
-    const baseIndex = currentIndex >= 0 ? currentIndex : 0;
-    const offset = event.key === 'ArrowRight' ? 1 : -1;
-    const nextIndex = Math.min(Math.max(baseIndex + offset, 0), list.length - 1);
-    handleSelect(list[nextIndex].path);
-  };
 
   return (
     <div class="image-viewer">
@@ -302,33 +177,11 @@ const ImageViewer: Component<ImageViewerProps> = (props) => {
         </Show>
       </section>
 
-      <section class="timeline-section" aria-label="Photo timeline">
-        <div class="timeline-header">
-          <span>Timeline</span>
-          <span>Drag to browse</span>
-        </div>
-        <div
-          class={`timeline-rail${isDragging() ? ' is-dragging' : ''}`}
-          ref={timelineRail}
-          role="list"
-          tabindex="0"
-          onPointerDown={handleRailPointerDown}
-          onPointerMove={handleRailPointerMove}
-          onPointerUp={finishDrag}
-          onPointerCancel={finishDrag}
-          onKeyDown={handleTimelineKeyDown}
-        >
-          <For each={photoItems()}>
-            {(item) => (
-              <TimelineTile
-                item={item}
-                active={item.path === selectedPath()}
-                onSelect={handleSelect}
-              />
-            )}
-          </For>
-        </div>
-      </section>
+      <TimelineBar
+        items={photoItems()}
+        selectedPath={selectedPath()}
+        onSelect={setSelectedPath}
+      />
     </div>
   );
 };

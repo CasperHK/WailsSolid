@@ -167,15 +167,34 @@ func build1219ErrorDetail(baseMessage string) string {
 	return fmt.Sprintf("%s Active mappings: %s", baseMessage, strings.Join(mappings, ", "))
 }
 
+func hasExistingNASSession() bool {
+	info, err := os.Stat(nasRootPath)
+	return err == nil && info.IsDir()
+}
+
 func (a *App) requireNASAuth() error {
 	a.mu.RLock()
 	authenticated := a.nasAuth.Authenticated
 	a.mu.RUnlock()
 
-	if !authenticated {
-		return fmt.Errorf("nas authentication required: please sign in to \\\\netcam2")
+	if authenticated {
+		return nil
 	}
-	return nil
+
+	// If Windows/File Explorer has already authenticated to the NAS,
+	// accept that existing session and mark app auth state accordingly.
+	if hasExistingNASSession() {
+		a.mu.Lock()
+		a.nasAuth = NASAuthStatus{
+			Authenticated: true,
+			Username:      "windows-session",
+			LastError:     "",
+		}
+		a.mu.Unlock()
+		return nil
+	}
+
+	return fmt.Errorf("nas authentication required: please sign in to \\\\netcam2")
 }
 
 // AuthenticateNAS authenticates the app session against \\netcam2 using
@@ -254,6 +273,18 @@ func (a *App) GetNASAuthStatus() NASAuthStatus {
 	a.mu.RLock()
 	status := a.nasAuth
 	a.mu.RUnlock()
+
+	if !status.Authenticated && hasExistingNASSession() {
+		status = NASAuthStatus{
+			Authenticated: true,
+			Username:      "windows-session",
+			LastError:     "",
+		}
+		a.mu.Lock()
+		a.nasAuth = status
+		a.mu.Unlock()
+	}
+
 	return status
 }
 
